@@ -85,6 +85,7 @@ let spawnTimer      = 0;
 let spawnInterval   = 120;
 let currentSpeedMult = 1.0;
 let waveComplete    = false;
+let gameOverStartFrame = 0;
 
 // ============================================================
 // SECTION 3: INPUT HANDLING
@@ -190,6 +191,12 @@ function hurtPlayer(dmg) {
     player.hp = 0;
     if (score > highScore) highScore = score;
     gameState = 'GAME_OVER';
+    gameOverStartFrame = frameCount;
+    for (let i = 0; i < 20; i++) {
+      const a = (Math.PI * 2 / 20) * i;
+      spawnParticle(player.x, player.y, '#f87171', 5,
+                    a, 3 + Math.random() * 4, 60);
+    }
   }
 }
 
@@ -579,24 +586,51 @@ function drawLevelComplete() {
 }
 
 function drawGameOver() {
+  const t = frameCount - gameOverStartFrame;
+
+  // random red glitch lines
+  if (Math.random() < 0.15) {
+    ctx.fillStyle = 'rgba(248,113,113,0.10)';
+    ctx.fillRect(0, Math.random() * H, W, 1 + Math.random() * 3);
+  }
+
+  // title: slam in (scale 2→1 over 20 frames) + pulsing glow + chromatic aberration
+  const scale = t < 20 ? 2 - (t / 20) : 1;
+  const glow  = 15 + 12 * Math.sin(frameCount * 0.06);
+  ctx.save();
+  ctx.translate(W / 2, 208);
+  ctx.scale(scale, scale);
   ctx.textAlign = 'center';
-
+  ctx.font = 'bold 58px monospace';
+  // chromatic aberration ghost copies
+  ctx.globalAlpha = 0.35;
+  ctx.fillStyle = '#ff0000'; ctx.fillText('GAME OVER', -3, 0);
+  ctx.fillStyle = '#0044ff'; ctx.fillText('GAME OVER',  3, 0);
+  ctx.globalAlpha = 1;
+  // main text
   ctx.shadowColor = '#f87171';
-  ctx.shadowBlur  = 22;
-  ctx.font        = 'bold 58px monospace';
+  ctx.shadowBlur  = glow;
   ctx.fillStyle   = '#f87171';
-  ctx.fillText('GAME OVER', W / 2, 208);
+  ctx.fillText('GAME OVER', 0, 0);
   ctx.shadowBlur  = 0;
+  ctx.restore();
 
-  ctx.font      = '24px monospace';
-  ctx.fillStyle = '#a78bfa';
-  ctx.fillText('SCORE: ' + score, W / 2, 265);
+  // score + high score fade in after frame 30
+  const a = Math.min(1, Math.max(0, (t - 30) / 20));
+  if (a > 0) {
+    ctx.globalAlpha = a;
+    ctx.textAlign = 'center';
+    ctx.font      = '24px monospace';
+    ctx.fillStyle = '#a78bfa';
+    ctx.fillText('SCORE: ' + score, W / 2, 265);
+    ctx.font      = '14px monospace';
+    ctx.fillStyle = '#60a5fa';
+    ctx.fillText('BEST: ' + highScore, W / 2, 296);
+    ctx.globalAlpha = 1;
+  }
 
-  ctx.font      = '14px monospace';
-  ctx.fillStyle = '#60a5fa';
-  ctx.fillText('BEST: ' + highScore, W / 2, 296);
-
-  drawButton(BTN.retry, 'RETRY');
+  // retry button appears after frame 55 (~0.9s)
+  if (t > 55) drawButton(BTN.retry, 'RETRY');
   ctx.textAlign = 'left';
 }
 
@@ -713,6 +747,8 @@ function gameLoop(timestamp) {
   } else if (gameState === 'LEVEL_COMPLETE') {
     drawLevelComplete();
   } else if (gameState === 'GAME_OVER') {
+    updateParticles(dt);
+    drawParticles();
     drawGameOver();
   }
 
